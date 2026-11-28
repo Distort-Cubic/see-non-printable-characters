@@ -1,0 +1,263 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unicode Character Viewer</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 2rem 1rem;
+    font-family: Helvetica, Arial, sans-serif;
+    background: #eee;
+}
+
+.main {
+    max-width: 1000px;
+    margin: auto;
+    padding: 2.4em 3em;
+    background: white;
+    border: 2px solid #666;
+    border-radius: 10px;
+    box-shadow: 5px 5px 5px #999;
+}
+
+textarea {
+    width: 100%;
+    min-height: 180px;
+    margin: 10px 0;
+    padding: 10px;
+    font: inherit;
+}
+
+button {
+    padding: 10px 16px;
+    cursor: pointer;
+}
+
+.output {
+    margin: 3em 0;
+    padding: 10px;
+    border: 1px solid #666;
+    font-family: "Courier New", monospace;
+    line-height: 2.2;
+    overflow-wrap: anywhere;
+}
+
+.char {
+    position: relative;
+    display: inline-block;
+}
+
+.char:hover {
+    background: #f99;
+}
+
+.symbol {
+    color: white;
+    background: #999;
+    padding: 0 2px;
+    margin: 0 2px;
+}
+
+.hex {
+    color: black;
+    background: #99f;
+    padding: 0 2px;
+    margin: 0 2px;
+}
+
+.space-marker {
+    color: #666;
+    padding: 0 2px;
+}
+
+.tooltip {
+    display: none;
+    position: absolute;
+    z-index: 999;
+    left: -2em;
+    top: 1.6em;
+    min-width: max-content;
+    max-width: 300px;
+    padding: 8px 12px;
+    color: black;
+    background: #ddf;
+    border: 1px solid #99f;
+    border-radius: 4px;
+    box-shadow: 2px 2px 5px #999;
+    font: 13px/1.5 Arial, sans-serif;
+    white-space: normal;
+}
+
+.char:hover .tooltip,
+.char:focus .tooltip {
+    display: block;
+}
+
+@media(max-width: 650px) {
+    .main { padding: 1.5rem 1rem; }
+}
+</style>
+</head>
+
+<body>
+<div class="main">
+
+<h1>View non-printable Unicode characters</h1>
+
+<p>
+Display hidden or non-printable characters in copied and pasted text.
+</p>
+
+<form id="viewerForm">
+
+<label for="sourceText">
+Please paste the string here:
+</label>
+
+<textarea id="sourceText" dir="auto" spellcheck="false"></textarea>
+
+<button type="submit">
+Show me the characters
+</button>
+
+</form>
+
+<div id="output" class="output" dir="auto"></div>
+
+<div id="stats"></div>
+
+<h2>Helpful Sites</h2>
+<ul>
+<li><a href="https://www.branah.com/unicode-converter" target="_blank">Unicode Converter</a></li>
+<li><a href="https://www.fileformat.info/info/unicode/char/search.htm" target="_blank">FileFormat.Info</a></li>
+<li><a href="https://www.utf8-chartable.de/" target="_blank">UTF-8 Chartable</a></li>
+</ul>
+
+<h2>Privacy Note</h2>
+<p>
+This tool processes everything locally in your browser.
+No data is uploaded or stored.
+</p>
+
+</div>
+
+<script>
+"use strict";
+
+const textarea = document.getElementById("sourceText");
+const output = document.getElementById("output");
+const stats = document.getElementById("stats");
+const form = document.getElementById("viewerForm");
+
+const defaultText =
+    "See\u00A0what's hidden in your string\u2026\tor be\u200Bhind\uFEFF";
+
+textarea.value = defaultText;
+
+// Calculate UTF-8 byte length
+function byteLength(text) {
+    return new TextEncoder().encode(text).length;
+}
+
+// Get UTF-8 hexadecimal representation
+function utf8Hex(codePoint) {
+    return Array.from(
+        new TextEncoder().encode(String.fromCodePoint(codePoint))
+    ).map(b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+}
+
+// Create visual representation of one Unicode character
+function makeCharacter(character) {
+
+    const cp = character.codePointAt(0);
+    const hex = cp.toString(16).toUpperCase().padStart(4, "0");
+
+    const wrapper = document.createElement("span");
+    wrapper.className = "char";
+    wrapper.tabIndex = 0;
+
+    const symbol = document.createElement("span");
+
+    if (character === "\r") {
+        symbol.className = "symbol";
+        symbol.textContent = "CR";
+
+    } else if (character === "\n") {
+        symbol.className = "symbol";
+        symbol.textContent = "LF";
+
+    } else if (character === "\t") {
+        symbol.className = "symbol";
+        symbol.textContent = "⟶";
+
+    } else if (character === " ") {
+        symbol.className = "space-marker";
+        symbol.textContent = "·";
+
+    } else if (/^[\p{L}\p{M}\p{N}\p{P}\p{S}]$/u.test(character)) {
+        symbol.textContent = character;
+
+    } else {
+        symbol.className = "hex";
+        symbol.textContent = "U+" + hex;
+    }
+
+    const tooltip = document.createElement("span");
+    tooltip.className = "tooltip";
+
+    tooltip.textContent =
+        "Decimal: " + cp +
+        " | Unicode: U+" + hex +
+        " | UTF-8: " + utf8Hex(cp);
+
+    wrapper.appendChild(symbol);
+    wrapper.appendChild(tooltip);
+
+    return wrapper;
+}
+
+// Convert input text into visual output
+function renderText(text) {
+
+    output.replaceChildren();
+
+    // Iterate by Unicode code point
+    for (const character of text) {
+
+        output.appendChild(makeCharacter(character));
+
+        // Display actual line breaks
+        if (character === "\n") {
+            output.appendChild(document.createElement("br"));
+        }
+    }
+
+    const characters = Array.from(text).length;
+    const bytes = byteLength(text);
+
+    stats.textContent =
+        characters + " characters, " +
+        bytes + " UTF-8 bytes";
+}
+
+// Form submission
+form.addEventListener("submit", function(event) {
+
+    event.preventDefault();
+
+    renderText(textarea.value);
+
+});
+
+// Initial rendering
+renderText(defaultText);
+
+</script>
+</body>
+</html>
